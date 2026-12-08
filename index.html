@@ -115,6 +115,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(242,140,40,.5);ou
 .comp b{display:block;font-family:var(--display);letter-spacing:.04em;font-size:17px;margin:2px 0 4px}
 .comp .lbl{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 .comp.worst .lbl{color:var(--red)}.comp.base .lbl{color:var(--gold)}.comp.best .lbl{color:var(--green)}
+.comp.post{margin-top:12px;border-color:rgba(242,140,40,.55);background:linear-gradient(135deg,rgba(242,140,40,.16),var(--panel2) 70%)}
+.comp.post .lbl{color:var(--accent)}.comp.post b{font-size:22px}
+.compsub{margin-top:14px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.compsub+.comps{margin-top:6px}
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .form label,.fl{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600}
 /* draft */
@@ -1234,10 +1238,17 @@ if (typeof module !== 'undefined') module.exports = PB;
   const preOf = (p) => cfg().pregame?.players?.[p.id] || null;
   const dOvr = (p) => { const b = preOf(p); return b ? C.ovr(p) - b.ovr : 0; };
   const arrow = (d, cls = 'dlt') => (d ? `<span class="${cls} ${d > 0 ? 'up' : 'dn'}" title="Change since pregame">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>` : '');
+  // Post-game comps (dropped Dec 2026): one NFL comp per player. Once the commish saves a player's edit screen,
+  // that player's comp lives in the setup (comps.post) and replaces the one listed here.
+  const POST_COMPS = { 2026: { z: 'Justin Herbert', 'og-hein-e': 'DeSean Jackson', fay: 'Marvin Harrison Jr.', hafe: 'Dallas Goedert', jsiff: 'Anthony Richardson', teb: 'Tua Tagovailoa', 'small-fry': 'Jauan Jennings', shac: 'Keenan Allen', pan: 'Darrelle Revis', jerjay: 'Richard Sherman', 'big-fry': 'Cole Kmet' } };
+  const postComp = (p) => {
+    if (p.comps && 'post' in p.comps) return p.comps.post?.name ? p.comps.post : null;
+    const n = POST_COMPS[cfg().settings?.year]?.[p.id]; return n ? { name: n, note: '' } : null;
+  };
   function card(p, o = {}) {
     const c = cfg(); const ov = C.ovr(p); const t = C.teamOf(c, p.id); const cap = t && c.teams[t].captainId === p.id;
     const attrs = C.ATTRS.map((a) => `<div class="at"><span>${a}</span><span class="${p.ratings[a] >= 90 ? 'hi' : ''}">${p.ratings[a]}</span></div>`).join('');
-    const base = p.comps?.base?.name;
+    const cmp = postComp(p)?.name || p.comps?.base?.name;
     return `<div class="pc ${C.tier(ov)}" role="button" tabindex="0" data-act="${o.act || 'open-player'}" data-id="${esc(p.id)}" style="--tc:${t ? tcol(t) : '#2a3550'}">
       <div class="top"><div class="ovr">${ov}${arrow(dOvr(p), 'dl')}<small>OVR</small></div><div class="pos">${esc(p.pos || '—')}</div><div class="num">${p.num !== '' && p.num != null ? '#' + esc(p.num) : ''}</div></div>
       ${cap ? '<div class="cbadge" title="Captain">C</div>' : ''}
@@ -1245,7 +1256,7 @@ if (typeof module !== 'undefined') module.exports = PB;
       <div class="nm">${esc(p.name)}</div>
       <div class="tm">${t ? esc(tname(t)) + (cap ? ' · Captain' : '') : 'Undrafted'}</div>
       <div class="attrs">${attrs}</div>
-      <div class="foot"><span>DEF ${C.def(p)}</span><span>${base ? 'Comp: ' + esc(base) : ''}</span></div>
+      <div class="foot"><span>DEF ${C.def(p)}</span><span>${cmp ? 'Comp: ' + esc(cmp) : ''}</span></div>
     </div>`;
   }
 
@@ -1278,18 +1289,20 @@ if (typeof module !== 'undefined') module.exports = PB;
     const barColor = (v) => (v >= 85 ? 'var(--green)' : v >= 75 ? 'var(--gold)' : v >= 65 ? 'var(--accent)' : 'var(--red)');
     let body;
     if (!edit) {
-      const comp = (k, l) => { const x = p.comps?.[k] || {}; return `<div class="comp ${k}"><div class="lbl">${l}</div><b>${esc(x.name || 'TBD')}</b><div class="small muted">${esc(x.note || '')}</div></div>`; };
+      const comp = (k, l, x = p.comps?.[k] || {}) => `<div class="comp ${k}"><div class="lbl">${l}</div><b>${esc(x.name || 'TBD')}</b><div class="small muted">${esc(x.note || '')}</div></div>`;
+      const pc = postComp(p);
       body = `<div class="mgrid"><div>${card(p, { act: 'noop' })}</div><div>
         <h3 style="font-size:22px;margin-bottom:2px">${esc(p.name)}</h3>
         <div class="muted small">${esc(p.pos || 'No position')} ${p.num !== '' ? '· #' + esc(p.num) : ''} · OVR ${C.ovr(p)}${p.ovrOverride ? ' (set by commish)' : ''}${pre ? ` (pregame ${pre.ovr}${dO ? ' ' + arrow(dO) : ''})` : ''} · DEF ${C.def(p)}</div>
         <div style="margin-top:10px">${C.ATTRS.map((a) => { const da = pre ? p.ratings[a] - (pre.ratings?.[a] ?? p.ratings[a]) : 0; return `<div class="attrrow${pre ? ' d4' : ''}"><span>${C.ATTR_NAMES[a]} <span class="muted tiny">${a}</span></span><div class="bar"><i style="width:${p.ratings[a]}%;background:${barColor(p.ratings[a])}"></i></div><b>${p.ratings[a]}</b>${pre ? `<span class="dlt ${da > 0 ? 'up' : 'dn'}">${da ? (da > 0 ? '+' : '−') + Math.abs(da) : ''}</span>` : ''}</div>`; }).join('')}</div>
         <div class="tiny muted" style="margin-top:6px">OVR (Madden-style): ${esc(fmla)}, then stretched ${C.STRETCH}× around ${C.PIVOT}. DEF: 45% COV, 18% SPD, 15% AGI, 12% ACC, 10% PWR.</div>
         <h3 style="margin-top:14px">NFL comps</h3>
+        ${pc ? comp('post', 'Post-game comp', pc) + '<div class="compsub">Pregame comps</div>' : ''}
         <div class="comps">${comp('worst', 'Worst case')}${comp('base', 'Base case')}${comp('best', 'Best case')}</div>
         ${isCommish() ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="edit-player" data-id="${esc(p.id)}">Edit player</button></div>` : ''}
       </div></div>`;
     } else {
-      const compF = (k, l) => `<div class="comp ${k}"><div class="lbl">${l}</div><input data-f="comp-${k}-name" value="${esc(p.comps?.[k]?.name || '')}" placeholder="NFL player" style="width:100%;margin:6px 0"><textarea data-f="comp-${k}-note" rows="2" placeholder="Why (roast welcome)" style="width:100%">${esc(p.comps?.[k]?.note || '')}</textarea></div>`;
+      const compF = (k, l, x = p.comps?.[k] || {}) => `<div class="comp ${k}"><div class="lbl">${l}</div><input data-f="comp-${k}-name" value="${esc(x.name || '')}" placeholder="NFL player" style="width:100%;margin:6px 0"><textarea data-f="comp-${k}-note" rows="2" placeholder="Why (roast welcome)" style="width:100%">${esc(x.note || '')}</textarea></div>`;
       body = `<h3 style="font-size:20px">Edit ${esc(p.name)}</h3>
         <div class="form" style="margin-top:10px">
           <label>Name<input data-f="name" value="${esc(p.name)}"></label>
@@ -1299,6 +1312,8 @@ if (typeof module !== 'undefined') module.exports = PB;
         </div>
         <div class="form" style="margin-top:10px">${C.ATTRS.map((a) => `<label>${C.ATTR_NAMES[a]}<input data-f="r-${a}" type="number" min="1" max="99" value="${p.ratings[a]}"></label>`).join('')}</div>
         <h3 style="margin-top:14px">NFL comps</h3>
+        ${compF('post', 'Post-game comp', postComp(p) || {})}
+        <div class="compsub">Pregame comps</div>
         <div class="comps">${compF('worst', 'Worst case')}${compF('base', 'Base case')}${compF('best', 'Best case')}</div>
         <div class="row" style="margin-top:14px"><button class="btn pri" data-act="save-player" data-id="${esc(p.id)}">Save</button><button class="btn ghost" data-act="open-player" data-id="${esc(p.id)}">Cancel</button><span class="grow"></span><button class="btn danger sm" data-act="delete-player" data-id="${esc(p.id)}">Remove player</button></div>`;
     }
@@ -1713,7 +1728,7 @@ if (typeof module !== 'undefined') module.exports = PB;
       const ratings = {}; for (const a of C.ATTRS) { const v = Math.round(Number(f('r-' + a))); if (!(v >= 1 && v <= 99)) return toast(`${C.ATTR_NAMES[a]} must be 1 to 99`, 'err'); ratings[a] = v; }
       const ov = f('ovr').trim(); if (ov && !(Number(ov) >= 1 && Number(ov) <= 99)) return toast('OVR override must be 1 to 99', 'err');
       if (!f('name').trim()) return toast('Enter a name', 'err');
-      if (await act(el, () => saveConfig((c) => { const p = c.players.find((x) => x.id === el.dataset.id); Object.assign(p, { name: f('name').trim(), num: f('num').trim(), pos: f('pos'), ovrOverride: ov ? Math.round(Number(ov)) : null, ratings, comps: Object.fromEntries(['worst', 'base', 'best'].map((k) => [k, { name: f(`comp-${k}-name`).trim(), note: f(`comp-${k}-note`).trim() }])) }); }, 'Saved'))) playerModal(el.dataset.id);
+      if (await act(el, () => saveConfig((c) => { const p = c.players.find((x) => x.id === el.dataset.id); Object.assign(p, { name: f('name').trim(), num: f('num').trim(), pos: f('pos'), ovrOverride: ov ? Math.round(Number(ov)) : null, ratings, comps: Object.fromEntries(['post', 'worst', 'base', 'best'].map((k) => [k, { name: f(`comp-${k}-name`).trim(), note: f(`comp-${k}-note`).trim() }])) }); }, 'Saved'))) playerModal(el.dataset.id);
     },
     async 'delete-player'(el) {
       const p = C.player(cfg(), el.dataset.id); if (!(await ask(`Remove ${p.name}? This also removes them from the draft.`, 'Remove', false, true))) return;
